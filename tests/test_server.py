@@ -82,6 +82,16 @@ def test_annotate_then_band(api, name, recon):
         assert api("GET", f"/lateral/{quote(name)}/{f}", raw=True)[1][:4] == b"\x89PNG"
 
 
+def test_inspect_and_export(api, name, tmp_path):
+    code, j = api("GET", "/api/inspect/" + quote(name))
+    assert code == 200 and all(f["state"] == "ok" for f in j["files"])
+    assert api("POST", "/api/export", {"names": ["nobody"], "dest": str(tmp_path)})[0] == 400
+    code, j = api("POST", "/api/export", {"names": [name], "dest": str(tmp_path)})
+    j = wait(lambda: api("GET", "/api/job/" + j["job"])[1])
+    assert j["state"] == "done" and j["result"]["subjects"][0]["status"] == "ok", j
+    assert (tmp_path / j["result"]["folder"].split("/")[-1] / "masks" / f"{name}_knob_band.nii.gz").exists()
+
+
 def test_damaged_annotations_do_not_stop_the_app(api, name, recon):
     f = recon / "hand_knob/annotations.json"; keep = f.read_text()
     try:

@@ -14,7 +14,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/
 #app{display:grid;grid-template-columns:200px 1fr 250px;grid-template-rows:44px 1fr 112px;height:100vh}
 header{grid-column:1/4;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 header h1{font-size:14px;font-weight:600;margin:0 8px 0 0}
-#subjName{font-size:15px;font-weight:600;min-width:64px}
+#subjName{font-size:15px;font-weight:600;min-width:64px;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{white-space:nowrap} #save{white-space:nowrap}
 .grp{display:flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px}
 button{background:transparent;color:var(--text);border:0;border-radius:6px;padding:5px 9px;font:inherit;cursor:pointer}
 button:hover{background:#2a2f3a}
@@ -50,6 +51,17 @@ button.on kbd{color:#1b2550}
 #modal th{color:var(--muted);font-weight:500}
 #modal .bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 #modal .bar h3{margin:0;font-size:14px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:11}
+.dlg .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;width:760px;max-width:96vw;max-height:90vh;display:flex;flex-direction:column;gap:10px}
+.dlg .bar{display:flex;align-items:center;gap:8px} .dlg h3{margin:0;font-size:14px} .dlg .sp{margin-left:auto}
+.dlg .scroll{overflow:auto;min-height:80px}
+.dlg table{border-collapse:collapse;width:100%;font-size:12px}
+.dlg td,.dlg th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.dlg th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--panel)}
+.dlg tr.go{cursor:pointer} .dlg tr.go:hover{background:var(--panel2)} .dlg tr.off{opacity:.4}
+.dlg .ok{color:var(--done)} .dlg .bad{color:var(--bad)} .dlg .opt{color:var(--part)} .dlg .mut{color:var(--muted)}
+.dlg .go1{background:var(--accent);color:#0b1020;font-weight:600} .dlg .go1:disabled{opacity:.45;cursor:default}
+.dlg progress{flex:1;accent-color:var(--accent)} .dlg [hidden]{display:none!important}
 #welcome{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);text-align:center;padding:30px;background:var(--bg)}
 #welcome h2{color:var(--text);margin:0;font-size:20px}
 #welcome button{font-size:15px;padding:10px 20px}
@@ -95,6 +107,8 @@ textarea{width:100%;min-height:70px;background:var(--panel2);color:var(--text);b
   <header>
     <h1>Handy</h1>
     <button id="openBtn" title="Open a FreeSurfer subject folder or SUBJECTS_DIR (⌘O)">Open…</button>
+    <button id="filesBtn" title="What was imported for this subject (⌘I)">Files</button>
+    <button id="expBtn" title="Export one or more subjects (⌘E)">Export…</button>
     <button id="prev" title="Previous subject ( [ )">◀</button>
     <span id="subjName">–</span>
     <button id="next" title="Next subject ( ] )">▶</button>
@@ -112,7 +126,7 @@ textarea{width:100%;min-height:70px;background:var(--panel2);color:var(--text);b
     <div class="grp"><button id="fit" title="Fit view (F)">Fit</button></div>
     <button id="helpBtn" title="Drag: draw · wheel: zoom · right-drag / space-drag: pan
 1–9, ↑↓: slice · [ ]: subject · O T P E: tools
-C: pial contour · Y: gyri · V: lateral · G: neighbours · D: done · B: band · ⌘O: open · ⌘Z: undo
+C: pial contour · Y: gyri · V: lateral · G: neighbours · D: done · B: band · ⌘O: open · ⌘I: files · ⌘E: export · ⌘Z: undo
 Colour = side (orange left, magenta right), from where you draw.
 Image: own T1.mgz, native mm; Talairach only picks the plane.
 Marks saved in native tkr RAS (same space as lh.pial).">?</button>
@@ -180,6 +194,25 @@ Marks saved in native tkr RAS (same space as lh.pial).">?</button>
   <div class="bar"><h3 id="mTitle"></h3><span style="margin-left:auto"></span><button id="mReveal" class="btn2">Folder</button><button id="mClose" class="btn2" title="Esc">Close</button></div>
   <img id="mImg" alt="">
   <table id="mTab"></table>
+</div></div>
+
+<div class="dlg" id="files"><div class="box">
+  <div class="bar"><button id="fBack" class="btn2">All</button><h3 id="fTitle"></h3><span class="sp"></span><button id="fClose" class="btn2" title="Esc">Close</button></div>
+  <div class="scroll"><table id="fTab"></table></div>
+</div></div>
+<div class="dlg" id="exp"><div class="box">
+  <div class="bar"><h3>Export</h3><span class="sp"></span>
+    <span id="xPick"><button data-p="cur" class="btn2">Current</button> <button data-p="done" class="btn2">Done</button> <button data-p="all" class="btn2" title="Every subject with marks">All</button></span>
+    <button id="xClose" class="btn2" title="Esc">Close</button></div>
+  <div class="scroll"><table id="xTab"></table></div>
+  <div class="bar" id="xOpts">
+    <span class="mut" title="subjects.csv, marks.csv, bands.csv">Tables +</span>
+    <label title="Band on the brain surface (PNG)"><input type="checkbox" id="xFig" checked> Figures</label>
+    <label title="FreeSurfer ?h.knob_band.label and ?h.knob_footprint.label"><input type="checkbox" id="xLab" checked> Labels</label>
+    <label title="Band through the cortex on the T1.mgz grid (NIfTI; 1 left, 2 right)"><input type="checkbox" id="xMask" checked> Masks</label>
+    <span class="sp"></span><button id="xGo" class="go1"></button></div>
+  <div class="bar" id="xRun" hidden><progress id="xBar"></progress><span id="xMsg" class="mut"></span><button id="xStop" class="btn2" title="Stops after the current subject; finished ones are kept">Stop</button></div>
+  <div class="bar" id="xEnd" hidden><span id="xRes"></span><span class="sp"></span><button id="xAgain" class="btn2">Back</button><button id="xShow" class="go1">Show in Finder</button></div>
 </div></div>
 
 <script>
@@ -549,7 +582,7 @@ async function openFolder() {
     if (j.cancelled) return; if (j.error) throw new Error(j.error);
   } catch (e) { alert(e.message); return; }
   await refreshSubjects();
-  if (j.added && j.added.length) await setSubject(j.added[0]);
+  if (j.added && j.added.length) { showFiles(j.added); await setSubject(j.added[0]); }
 }
 async function removeSubject(s) {
   await save(); await fetch("/api/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s }) });
@@ -588,6 +621,101 @@ async function showBand(s = cur, rows) {
     ["span_mm", "Span mm"], ["tkr_x", "x"], ["tkr_y", "y"], ["tkr_z", "z"]];
   $("#mTab").innerHTML = `<tr>${cols.map(c => `<th>${c[1]}</th>`).join("")}</tr>` + rows.map(r => `<tr>${cols.map(c => `<td>${esc(f(r[c[0]]))}</td>`).join("")}</tr>`).join("");
   $("#modal").style.display = "flex";
+}
+/* ---------- files: what was imported ---------- */
+const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+const shown = id => $(id).style.display === "flex";
+const show = (id, on) => { $(id).style.display = on ? "flex" : "none"; };
+const MARK = { ok: '<span class="ok">✓</span>', missing: '<span class="bad">missing</span>', bad: '<span class="bad">✕</span>', optional: '<span class="opt">–</span>' };
+const GYRI_TIP = "The subject's own FreeSurfer labels (Desikan–Killiany). recon-all already fitted them to this brain; Handy reads them and warps nothing.";
+let filesTok = 0;
+async function showFiles(names) {
+  const tok = ++filesTok; names = names.filter(n => info[n]); if (!names.length) return;
+  show("#files", true); $("#fBack").hidden = true;
+  if (names.length === 1) return fileDetail(names[0], null, tok);
+  const got = {}, cols = [["T1", /T1\.mgz/], ["Talairach", /talairach/], ["Pial", /\.pial/], ["White", /\.white/], ["Gyri", /aparc/], ["Shading", /sulc/]];
+  const worst = L => ["bad", "missing", "optional"].find(s => L.some(f => f.state === s)) || "ok";
+  const draw = () => {
+    if (tok !== filesTok) return;
+    const bad = names.filter(n => got[n] && ["bad", "missing"].includes(worst(got[n].files))).length, k = Object.keys(got).length;
+    $("#fBack").hidden = true;
+    $("#fTitle").textContent = `${names.length} subjects` + (k < names.length ? ` · checking ${k + 1}` : bad ? ` · ${bad} incomplete` : " · all complete");
+    $("#fTab").innerHTML = `<tr><th>Subject</th>${cols.map(c => `<th${c[0] === "Gyri" ? ` title="${GYRI_TIP}"` : ""}>${c[0]}</th>`).join("")}</tr>` + names.map(n =>
+      `<tr class="go" data-s="${esc(n)}"><td>${esc(n)}</td>${cols.map(c => `<td>${got[n] ? MARK[worst(got[n].files.filter(f => c[1].test(f.file)))] : ""}</td>`).join("")}</tr>`).join("");
+    $("#fTab").querySelectorAll("tr.go").forEach(e => e.onclick = () => { detail = true; fileDetail(e.dataset.s, got[e.dataset.s], tok);
+      $("#fBack").hidden = false; $("#fBack").onclick = () => { detail = false; draw(); }; });
+  };
+  let detail = false; draw();
+  for (const n of names) {
+    if (tok !== filesTok) return;
+    try { got[n] = await inspect(n); } catch (e) { got[n] = { files: cols.map(() => ({ file: "T1.mgz", state: "bad", detail: e.message })) }; }
+    if (!detail) draw();
+  }
+}
+async function inspect(n) { const j = await fetch(`/api/inspect/${encodeURIComponent(n)}`).then(r => r.json()); if (j.error) throw new Error(j.error); return j; }
+async function fileDetail(n, j, tok) {
+  $("#fTitle").textContent = n; $("#fTab").innerHTML = `<tr><td class="mut">…</td></tr>`;
+  try { j = j || await inspect(n); } catch (e) { j = { files: [{ file: "", use: "", state: "bad", detail: e.message }] }; }
+  if (tok !== filesTok || $("#fTitle").textContent !== n) return;
+  $("#fTitle").title = j.path || "";
+  $("#fTab").innerHTML = `<tr><th>File</th><th>Used for</th><th></th><th>Contents</th></tr>` + j.files.map(f =>
+    `<tr${/aparc/.test(f.file) ? ` title="${GYRI_TIP}"` : ""}><td>${esc(f.file)}</td><td class="mut">${esc(f.use)}</td><td>${MARK[f.state]}</td><td class="${f.state === "bad" ? "bad" : ""}">${esc(f.state === "optional" ? "not needed" : f.detail)}</td></tr>`).join("");
+}
+function closeFiles() { filesTok++; show("#files", false); }
+
+/* ---------- export ---------- */
+let xSel = new Set(), xJob = null;
+async function flush() {                // everything on disk before an export reads it
+  while (saving) await new Promise(ok => setTimeout(ok, 50));
+  clearTimeout(saveT); if (dirty) await save();
+  return !dirty;
+}
+function openExport() {
+  if (!subs.length) return;
+  if (!xJob) { const done = subs.filter(s => S(s).done && nShapes(s)); xSel = new Set(done.length ? done : cur && nShapes(cur) ? [cur] : []); xMode("pick"); }
+  show("#exp", true);
+}
+function xMode(m) {
+  $("#xOpts").hidden = $("#xPick").hidden = m !== "pick"; $("#xRun").hidden = m !== "run"; $("#xEnd").hidden = m !== "end";
+  if (m !== "end") { xTable(m === "run"); $("#xStop").disabled = false; }
+}
+function xTable(lock) {
+  const ol = (s, H) => Object.entries(S(s).slices).flatMap(([z, L]) => L.filter(x => x.type === "outline" && x.hemi === H).map(() => +z)).sort((a, b) => a - b);
+  const cell = a => a.length ? `${a.length} <span class="mut">z ${[...new Set(a)].join(", ")}</span>` : "–";
+  $("#xTab").innerHTML = `<tr><th></th><th>Subject</th><th>Left</th><th>Right</th><th>Done</th></tr>` + subs.map(s => { const n = nShapes(s);
+    return `<tr class="${n ? "go" : "off"}" data-s="${esc(s)}"${n ? "" : ' title="No marks"'}><td><input type="checkbox" ${xSel.has(s) ? "checked" : ""} ${n && !lock ? "" : "disabled"}></td><td>${esc(s)}</td><td>${cell(ol(s, "L"))}</td><td>${cell(ol(s, "R"))}</td><td>${S(s).done ? '<span class="ok">✓</span>' : ""}</td></tr>`; }).join("");
+  if (!lock) $("#xTab").querySelectorAll("tr.go").forEach(e => e.onclick = () => { const s = e.dataset.s; xSel.has(s) ? xSel.delete(s) : xSel.add(s);
+    e.querySelector("input").checked = xSel.has(s); xCount(); });
+  xCount();
+}
+function xCount() { const n = xSel.size, b = $("#xGo"); b.disabled = !n; b.textContent = `Export ${n} subject${n === 1 ? "" : "s"}…`; }
+async function runExport() {
+  const names = subs.filter(s => xSel.has(s)); if (!names.length || xJob) return;
+  xJob = "starting"; $("#xGo").disabled = true;
+  try {
+    if (!await flush()) throw new Error("The latest marks are not saved yet, so nothing was exported.");
+    const r = await post("/api/export", { names, figures: $("#xFig").checked, labels: $("#xLab").checked, masks: $("#xMask").checked });
+    if (r.cancelled) { xJob = null; xCount(); return; }
+    if (r.error) throw new Error(r.error);
+    xJob = r.job; $("#xBar").max = names.length; $("#xBar").value = 0; $("#xMsg").textContent = ""; xMode("run");
+    while (true) {
+      const j = await fetch(`/api/job/${r.job}`).then(r => r.json());
+      if (j.state === "error") throw new Error(j.error);
+      if (j.state === "done") { xResult(r.job, j.result); break; }
+      $("#xBar").value = j.i; $("#xMsg").textContent = `${j.i + 1}/${j.total} · ${j.msg}`;
+      await new Promise(ok => setTimeout(ok, 400));
+    }
+  } catch (e) { xMode("pick"); alert(e.message); }
+  xJob = null; xCount();
+}
+function xResult(job, r) {
+  const L = r.subjects, full = L.filter(s => s.status === "ok").length, chk = L.filter(s => s.check || s.status !== "ok").length;
+  xMode("end"); show("#exp", true);
+  $("#xRes").textContent = `${full}/${r.total} with bands` + (L.length < r.total ? ` · stopped after ${L.length}` : "") + (chk ? ` · ${chk} to check` : "");
+  const v = x => x === undefined || x === "" ? "–" : x, rank = s => s.status !== "ok" ? 0 : s.check ? 1 : 2;
+  $("#xTab").innerHTML = `<tr><th>Subject</th><th>Left mm²</th><th>Right mm²</th><th>Check</th></tr>` + [...L].sort((a, b) => rank(a) - rank(b)).map(s =>
+    `<tr><td>${esc(s.subject)}</td><td>${v(s.band_L_mm2)}</td><td>${v(s.band_R_mm2)}</td><td>${s.status !== "ok" ? `<span class="bad">${esc(s.status)}</span> ` : ""}<span class="opt">${esc(s.check)}</span></td></tr>`).join("");
+  $("#xShow").onclick = () => post("/api/reveal", { job });
 }
 function reveal() { if (cur) fetch("/api/reveal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: cur }) }); }
 function setSlice(j) { if (!cur) return; zi = Math.max(0, Math.min(M().z.length - 1, j)); render(); renderThumbs(); renderShapes(); }
@@ -652,6 +780,13 @@ $("#zApply").onclick = applyZ; $("#zIn").addEventListener("keydown", e => { if (
 $("#bandBtn").onclick = computeBand; $("#bandShow").onclick = () => showBand(); $("#reveal").onclick = reveal; $("#mReveal").onclick = reveal;
 $("#mClose").onclick = () => { $("#modal").style.display = "none"; };
 $("#modal").onclick = e => { if (e.target.id === "modal") $("#modal").style.display = "none"; };
+$("#filesBtn").onclick = () => { if (cur) showFiles([cur]); }; $("#fClose").onclick = closeFiles;
+$("#files").onclick = e => { if (e.target.id === "files") closeFiles(); };
+$("#expBtn").onclick = openExport; $("#xClose").onclick = () => show("#exp", false); $("#xGo").onclick = runExport; $("#xAgain").onclick = () => xMode("pick");
+$("#xStop").onclick = () => { $("#xStop").disabled = true; post("/api/cancel", { job: xJob }); };
+$("#exp").onclick = e => { if (e.target.id === "exp") show("#exp", false); };
+document.querySelectorAll("#xPick button").forEach(b => b.onclick = () => { const p = b.dataset.p;
+  xSel = new Set(subs.filter(s => nShapes(s) && (p === "all" || p === "done" && S(s).done || p === "cur" && s === cur))); xTable(); });
 $("#prev").onclick = () => step(-1); $("#next").onclick = () => step(1);
 $("#undo").onclick = undo; $("#redo").onclick = redo; $("#fit").onclick = fit;
 $("#clear").onclick = () => { if (!cur || !shapesAt(Z()).length) return; pushHist(); S().slices[zkey(Z())] = []; changed(); };
@@ -670,6 +805,10 @@ addEventListener("keydown", e => {
   if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") { e.preventDefault(); openFolder(); } return; }
   const k = e.key, mod = e.metaKey || e.ctrlKey;
+  if (shown("#files") || shown("#exp")) {           // no drawing shortcuts behind a dialog
+    if (k === "Escape") { if (shown("#files")) closeFiles(); else show("#exp", false); } return; }
+  if (mod && k.toLowerCase() === "i") { e.preventDefault(); if (cur) showFiles([cur]); return; }
+  if (mod && k.toLowerCase() === "e") { e.preventDefault(); openExport(); return; }
   if (k === "Escape" && $("#modal").style.display === "flex") { $("#modal").style.display = "none"; return; }
   if (mod && k.toLowerCase() === "o") { e.preventDefault(); openFolder(); return; }
   if (mod && k.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }

@@ -20,10 +20,11 @@ If your scans are on the Desktop or in Documents, macOS also asks to let Handy r
 
 ## Use
 
-1. Press **⌘O** and choose a FreeSurfer subject, or a folder of subjects.
+1. Press **⌘O** and choose a FreeSurfer subject, or a folder of subjects. Handy lists what it found in each (**⌘I** shows this again).
 2. Use **↑ ↓** to find the slice where the knob is clearest.
 3. Press **O** and drag around the knob, once on each side.
 4. Press **B** to compute the knob band on the surface.
+5. Press **D** when a subject is done, then **⌘E** to export one or more subjects together.
 
 Everything saves as you go. The [handbook](Handy_handbook.pdf) (4 pages) shows how to recognise the knob and lists every shortcut.
 
@@ -42,7 +43,24 @@ No scans to hand? Make a synthetic subject and open that (see [Run from source](
 | the above plus `surf/{lh,rh}.white`, `label/{lh,rh}.aparc.annot` | Gyri, side views and band |
 | `surf/{lh,rh}.sulc` | Surface shading (optional) |
 
-### What you get
+The subject must already have been through FreeSurfer's `recon-all`; Handy does not run it. The precentral and postcentral labels are the ones `recon-all` fitted to that brain, and Handy uses them as they are.
+
+### Export
+
+**Export…** makes a new `Handy_export_<date>` folder wherever you choose. It recomputes every band, so the numbers always match the current outlines, and leaves the results in the subject folders alone.
+
+| File | Contents |
+|---|---|
+| `subjects.csv` | One row per subject: outlines, band areas, status, and anything to check |
+| `marks.csv`, `bands.csv` | The tables below, for all exported subjects together |
+| `annotations.json` | The outlines |
+| `figures/` | Figure of the band, per subject |
+| `labels/<subject>/` | `?h.knob_band.label` and `?h.knob_footprint.label`, for FreeSurfer |
+| `masks/` | The band through the cortex on the `T1.mgz` grid, as NIfTI (1 = left, 2 = right) |
+
+Everything stays in each subject's own space, so register before averaging across subjects.
+
+### Files in each subject folder
 
 Results go in `<subject>/hand_knob/`, or `~/Documents/Handy/<subject>/` if the subject folder is read-only.
 

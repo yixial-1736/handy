@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- **Files** (⌘I, and after every Open): what was read from each FreeSurfer subject, what each file is used for, and whether the files belong together
+- **Export…** (⌘E): one or many subjects into one folder, with combined tables, figures, FreeSurfer labels and NIfTI masks, and a list of subjects to check
+
 ## 1.0.0
 
 First public release.

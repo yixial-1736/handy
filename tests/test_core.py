@@ -1,4 +1,5 @@
-import csv, json
+import csv, json, shutil
+from pathlib import Path
 
 import nibabel as nib
 import numpy as np
@@ -95,3 +96,58 @@ def test_band(recon, made):
     npz = np.load(r["npz"]); lab, _, names = nib.freesurfer.read_annot(str(recon / "label/lh.aparc.annot"))
     assert (lab[npz["band_L"]] == names.index(b"precentral")).all() and not npz["band_R"].any()
     assert Image.open(r["png"]).width > 1000
+
+
+def test_inspect(recon, tmp_path):
+    ok = {r["file"]: r for r in hk.inspect_subject(recon)}
+    assert len(ok) == 10 and all(r["state"] == "ok" for r in ok.values())
+    assert "precentral" in ok["label/lh.aparc.annot"]["detail"] and "256×256×256" in ok["mri/T1.mgz"]["detail"]
+
+    s = tmp_path / "s"; shutil.copytree(recon, s, ignore=shutil.ignore_patterns("hand_knob"))
+    (s / "surf/lh.sulc").unlink(); (s / "surf/rh.white").unlink()
+    nib.freesurfer.write_annot(str(s / "label/lh.aparc.annot"), np.zeros(10, int), np.array([[25, 5, 25, 0]]), ["unknown"], fill_ctab=True)
+    (s / "mri/transforms/talairach.xfm").write_text("Linear_Transform =\n1 0 0 0\n0 1 0 0\n0 0 1 0;\n")
+    r = {x["file"]: x for x in hk.inspect_subject(s)}
+    assert r["surf/lh.sulc"]["state"] == "optional" and r["surf/rh.white"]["state"] == "missing"
+    assert r["label/lh.aparc.annot"]["state"] == "bad" and "same recon" in r["label/lh.aparc.annot"]["detail"]
+    assert r["mri/transforms/talairach.xfm"]["state"] == "bad" and r["label/rh.aparc.annot"]["state"] == "ok"
+
+
+def test_export(recon, made, tmp_path):
+    out, m = made
+    tal0 = np.array(m["scanner2tal"]) @ np.linalg.inv(np.array(m["scanner2tkr"])); s = np.array([-40.0, 7.0, 0.0])
+    s[2] = (50 - tal0[2, 3] - tal0[2, :2] @ s[:2]) / tal0[2, 2]
+    good = dict(done=True, note="ünï", slices={"50": [outline(m, 50, s, half=4)]})
+    item = lambda name, **k: dict(dict(name=name, path=str(recon), out=str(out), ann=good, can_band=True, missing=[], meta=lambda: m), **k)
+
+    def broken(): raise OSError("disk gone")
+    before = {p: p.stat().st_mtime_ns for p in (out / "pial_knob").glob("*")} if (out / "pial_knob").exists() else {}
+    r = hk.export_subjects([item("bad", meta=broken), item("s"), item("nolabels", can_band=False, missing=["surf/lh.white"])], tmp_path)
+    root = Path(r["folder"]); rd = lambda f: list(csv.DictReader(open(root / f, encoding="utf-8")))
+    st = {x["subject"]: x for x in rd("subjects.csv")}
+    assert st["bad"]["status"].startswith("failed") and "disk gone" in st["bad"]["status"]
+    assert st["s"]["status"] == "ok" and st["s"]["note"] == "ünï" and st["s"]["check"] == "no R outline" and float(st["s"]["band_L_mm2"]) > 50
+    assert st["nolabels"]["status"].startswith("marks only")
+    assert [x["subject"] for x in rd("marks.csv")] == ["s", "nolabels"] and [x["hemi"] for x in rd("bands.csv")] == ["L", "R"]
+    assert before == {p: p.stat().st_mtime_ns for p in before}          # the subject's own results are untouched
+
+    ref = hk.run_band("s", recon, out, good); band_L = np.load(ref["npz"])["band_L"]
+    v = nib.freesurfer.read_label(str(root / "labels/s/lh.knob_band.label"))
+    assert np.array_equal(np.sort(v), np.flatnonzero(band_L)) and not (root / "labels/s/rh.knob_band.label").exists()
+    assert [str(x) for x in ref["rows"][0].values()] == list(rd("bands.csv")[0].values())
+
+    img = nib.load(root / "masks/s_knob_band.nii.gz"); vol = np.asarray(img.dataobj); t1 = nib.load(recon / "mri/T1.mgz")
+    assert np.allclose(img.affine, t1.affine) and img.shape == t1.shape and set(np.unique(vol)) == {0, 1}
+    tkr = nib.affines.apply_affine(t1.header.get_vox2ras_tkr(), np.argwhere(vol == 1))
+    surf = hk.surfaces_from_fs(recon, out / "cache")["L"]; mid = (surf["white"] + surf["pial"])[band_L] / 2
+    assert np.linalg.norm(tkr[:, None] - mid[None], axis=2).min(1).max() < synthetic.THICK / 2 + 1.2
+    in_band = surf["faces"][band_L[surf["faces"]].all(1)]
+    w, p = surf["white"][in_band], surf["pial"][in_band]; m3 = (w + p) / 2   # face area x thickness across the face, not radially
+    mm3 = np.abs((np.cross(m3[:, 1] - m3[:, 0], m3[:, 2] - m3[:, 0]) / 2 * (p - w).mean(1)).sum(1)).sum()
+    assert len(tkr) == pytest.approx(mm3, rel=0.15)                     # 1 mm voxels: as many as the cortex has mm3
+    assert (root / "figures/s_knob.png").exists() and json.load(open(root / "annotations.json"))["subjects"]["s"] == good
+
+    r2 = hk.export_subjects([item("s")], tmp_path, figures=False, labels=False, masks=False)
+    assert r2["folder"] != r["folder"] and sorted(p.name for p in Path(r2["folder"]).iterdir()) == \
+        ["README.txt", "annotations.json", "bands.csv", "marks.csv", "subjects.csv"]
+    assert hk.export_subjects([item("s")], tmp_path, cancelled=lambda: True)["subjects"] == []

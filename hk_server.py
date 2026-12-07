@@ -222,6 +222,33 @@ class State:
         threading.Thread(target=run, daemon=True).start()
         return jid
 
+    # ---- export job (one or many subjects)
+    def start_export(self, names, dest, **what):
+        with self.lock:
+            if any(j.get("kind") == "export" and j["state"] == "running" for j in self.jobs.values()):
+                raise ValueError("An export is already running")
+            # marks as they are now: later edits do not leak into a running export
+            items = [dict(name=n, path=self.subjects[n]["path"], out=self.subjects[n]["out"], ann=json.loads(json.dumps(self.ann[n])),
+                          can_band=self.subjects[n]["check"]["can_band"], missing=self.subjects[n]["check"]["missing"],
+                          meta=lambda n=n: self.meta(n)) for n in names if n in self.subjects]
+            if not items:
+                raise ValueError("Choose at least one subject")
+            jid = uuid.uuid4().hex[:8]
+            job = self.jobs[jid] = dict(kind="export", state="running", msg="", i=0, total=len(items), cancel=False, result=None, error=None)
+
+        def run():
+            try:
+                r = hk.export_subjects(items, dest, **what, cancelled=lambda: job["cancel"],
+                                       progress=lambda i, sub, msg: job.update(i=i, msg=f"{sub}: {msg}"))
+                for s in r["subjects"]:
+                    if s["status"].startswith("failed"): log.error("export %s %s", s["subject"], s["status"])
+                job.update(state="done", msg="", result=r)
+            except Exception as e:
+                log.exception("export failed")
+                job.update(state="error", error=f"{type(e).__name__}: {e}")
+        threading.Thread(target=run, daemon=True).start()
+        return jid
+
 
 ST = None
 
@@ -297,6 +324,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if name not in ST.subjects or "/" in f or not (f.endswith(".png") or f == "contours.json"):
                     return self.send_error(403)
                 return self.send_file(str(ST.slice_dir(name) / f), "image/png" if f.endswith(".png") else "application/json")
+            if p.startswith("/api/inspect/"):
+                name = p[len("/api/inspect/"):]
+                if name not in ST.subjects:
+                    return self.send_json({"error": "unknown subject"}, 404)
+                return self.send_json(dict(files=hk.inspect_subject(ST.subjects[name]["path"]), path=ST.subjects[name]["path"]))
             if p.startswith("/api/lateral/"):
                 name = p[len("/api/lateral/"):]
                 if name not in ST.subjects:
@@ -354,8 +386,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(dict(ok=True, changed=ST.save_all(b)))
             if p == "/api/band":
                 return self.send_json(dict(job=ST.start_band(b["name"])))
+            if p == "/api/export":
+                dest = b.get("dest") or pick_folder("Choose where to put the export")
+                if not dest:
+                    return self.send_json(dict(cancelled=True))
+                return self.send_json(dict(job=ST.start_export(b["names"], dest, **{k: bool(b.get(k, True)) for k in ("figures", "labels", "masks")})))
+            if p == "/api/cancel":
+                ST.jobs[b["job"]]["cancel"] = True; return self.send_json(dict(ok=True))
             if p == "/api/reveal":
-                s = ST.subjects[b["name"]]; subprocess.Popen(["open", s["out"]])
+                subprocess.Popen(["open", ST.jobs[b["job"]]["result"]["folder"] if "job" in b else ST.subjects[b["name"]]["out"]])
                 return self.send_json(dict(ok=True))
         except Exception as e:
             log.exception("POST %s", p)
@@ -366,10 +405,10 @@ class Handler(SimpleHTTPRequestHandler):
 _PICKER = None   # set by app.py to a function returning a folder path (pywebview dialog)
 
 
-def pick_folder():
+def pick_folder(prompt="Choose a FreeSurfer subject folder or a SUBJECTS_DIR"):
     if _PICKER:
         return _PICKER()
-    r = subprocess.run(["osascript", "-e", 'POSIX path of (choose folder with prompt "Choose a FreeSurfer subject folder or a SUBJECTS_DIR")'],
+    r = subprocess.run(["osascript", "-e", f'POSIX path of (choose folder with prompt "{prompt}")'],
                        capture_output=True, text=True)
     return r.stdout.strip() or None
 

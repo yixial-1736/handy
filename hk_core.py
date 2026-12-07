@@ -15,11 +15,11 @@ Output folder layout:
   pial_knob/<sub>.npz, pial_knob/knob_pial.csv, pial_knob/<sub>_pial_knob.png
   cache/{lh,rh}_envelope.npz
 """
-import csv, json, math, os, shutil
+import csv, json, math, os, shutil, uuid
 from pathlib import Path
 import numpy as np
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 BRETT_UP = np.array([[0.9900, 0, 0], [0, 0.9688, 0.0460], [0, -0.0485, 0.9189]])
 X0, X1, Y0, Y1, RES = -88.0, 88.0, -118.0, 84.0, 0.5   # native in-plane mm, origin above Talairach (0,0)
@@ -44,6 +44,62 @@ def check_subject(d):
     ms, mc, mb = miss(need_slice), miss(need_contour), miss(need_band)
     return dict(ok=not ms, can_slice=not ms, can_contour=not mc, can_band=not mb,
                 missing=sorted(set(ms + mb)))
+
+
+def inspect_subject(d):
+    """Read every file Handy uses and say what is in it. Returns [dict(file, use, state, detail)], with state
+    ok / missing / bad / optional (= missing but not needed)."""
+    import nibabel as nib
+    d = Path(d); rows = []; nv = {}
+
+    def look(file, use, read, optional=False):
+        f = d / file
+        if not f.is_file():
+            rows.append(dict(file=file, use=use, state="optional" if optional else "missing", detail="")); return
+        try:
+            rows.append(dict(file=file, use=use, state="ok", detail=read(str(f))))
+        except Exception as e:
+            rows.append(dict(file=file, use=use, state="bad", detail=str(e) or type(e).__name__))
+
+    def same(h, n):
+        if h in nv and n != nv[h]:
+            raise ValueError(f"{n:,} vertices, but {h}.pial has {nv[h]:,}: not from the same recon")
+        return n
+
+    def t1(f):
+        h = nib.load(f).header
+        return "×".join(str(n) for n in h.get_data_shape()[:3]) + " voxels, " + \
+            "×".join(f"{z:.3g}" for z in h.get_zooms()[:3]) + " mm"
+
+    def xfm(f):
+        m = read_xfm(f)
+        if abs(np.linalg.det(m[:3, :3])) < 1e-3: raise ValueError("not a usable transform")
+        if np.allclose(m, np.eye(4)): raise ValueError("identity transform: Talairach registration was not run")
+        return "linear transform"
+
+    def pial(h):
+        def read(f):
+            nv[h] = len(nib.freesurfer.read_geometry(f)[0]); return f"{nv[h]:,} vertices"
+        return read
+
+    def annot(h):
+        def read(f):
+            lab, _, names = nib.freesurfer.read_annot(f); same(h, len(lab))
+            names = [x.decode() if isinstance(x, bytes) else x for x in names]; n = {}
+            for g in ("precentral", "postcentral"):
+                n[g] = int((lab == names.index(g)).sum()) if g in names else 0
+                if not n[g]: raise ValueError(f"no {g} label")
+            return f"precentral {n['precentral']:,}, postcentral {n['postcentral']:,} vertices"
+        return read
+
+    look("mri/T1.mgz", "Slices", t1)
+    look("mri/transforms/talairach.xfm", "Slice levels", xfm)
+    for _, h in HEMIS:
+        look(f"surf/{h}.pial", "Pial contour", pial(h))
+        look(f"surf/{h}.white", "Gyri, band", lambda f, h=h: f"{same(h, len(nib.freesurfer.read_geometry(f)[0])):,} vertices")
+        look(f"label/{h}.aparc.annot", "Pre / postcentral", annot(h))
+        look(f"surf/{h}.sulc", "Shading", lambda f, h=h: f"{same(h, len(nib.freesurfer.read_morph_data(f))):,} vertices", True)
+    return rows
 
 
 def find_subjects(path):
@@ -276,6 +332,18 @@ SUMMARY_COLS = ["subject", "z_tal", "type", "hemi", "n_points", "tkr_x", "tkr_y"
                 "scanner_x", "scanner_y", "scanner_z", "tal_x", "tal_y", "area_mm2", "length_mm", "id"]
 
 
+def mark_rows(sub, ann_s, meta):
+    rows = []
+    for z, shapes in sorted(ann_s.get("slices", {}).items(), key=lambda kv: float(kv[0])):
+        rows += [r for r in (shape_summary(sub, float(z), sh, meta) for sh in shapes) if r]
+    return rows
+
+
+def write_csv(path, cols, rows):
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(rows)
+
+
 def save_annotations(out_dir, sub, ann_s, meta):
     """Write <out>/annotations.json (format: {"version":1,"subjects":{sub:{...}}}), .bak and the summary CSV."""
     out_dir = Path(out_dir)
@@ -286,12 +354,7 @@ def save_annotations(out_dir, sub, ann_s, meta):
         shutil.copyfile(f, str(f) + ".bak")
     tmp = out_dir / "annotations.json.tmp"
     json.dump(doc, open(tmp, "w"), indent=1); os.replace(tmp, f)
-    rows = []
-    if meta:
-        for z, shapes in sorted(ann_s.get("slices", {}).items(), key=lambda kv: float(kv[0])):
-            rows += [r for r in (shape_summary(sub, float(z), sh, meta) for sh in shapes) if r]
-    with open(out_dir / "annotations_summary.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=SUMMARY_COLS); w.writeheader(); w.writerows(rows)
+    write_csv(out_dir / "annotations_summary.csv", SUMMARY_COLS, mark_rows(sub, ann_s, meta) if meta else [])
 
 
 def load_annotations(out_dir, sub):
@@ -329,7 +392,9 @@ def envelope_of(pv, f, R, cache):
     closed = ndimage.distance_transform_edt(ndimage.distance_transform_edt(~solid, sampling=vox) <= R, sampling=vox) > R
     hv, hf, _, _ = measure.marching_cubes(ndimage.gaussian_filter(closed.astype(float), 1.0), .5, spacing=(vox,) * 3)
     hv = hv + lo + .5 * vox; hd, hi = cKDTree(hv).query(pv)
-    cache.parent.mkdir(parents=True, exist_ok=True); np.savez_compressed(cache, hv=hv, hf=hf, hd=hd, hi=hi)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_name(f".{uuid.uuid4().hex}.npz")       # side views and an export may write it at the same time
+    np.savez_compressed(tmp, hv=hv, hf=hf, hd=hd, hi=hi); os.replace(tmp, cache)
     return hv, hf, hd, hi
 
 
@@ -363,6 +428,7 @@ def surfaces_from_fs(subj_dir, cache_dir, progress=lambda msg: None):
         cache = Path(cache_dir) / f"{h}_envelope.npz"
         progress(f"{h} envelope" + ("" if cache.exists() else " (first time, ~1 min)"))
         out[H] = prepare_hemi(p, f, sulc, area, subj_dir / "label" / f"{h}.aparc.annot", cache)
+        out[H]["white"] = w
     return out
 
 
@@ -426,6 +492,10 @@ def knob(ann_s, meta, surf):
     for H in "LR":
         b, span = band(surf[H], fp[H]); out[H] = dict(fp=fp[H], band=b, span=span, **info[H])
     return out
+
+
+BAND_COLS = ["subject", "hemi", "n_outlines", "z_tal", "footprint_mm2", "footprint_precentral_pct", "footprint_postcentral_pct",
+             "band_mm2", "span_mm", "mean_width_mm", "tkr_x", "tkr_y", "tkr_z"]
 
 
 def knob_rows(sub, surf, kn):
@@ -623,20 +693,158 @@ def knob_overlay(view, mask, H):
     return rgba
 
 
-def run_band(sub, subj_dir, out_dir, ann_s, progress=lambda msg: None):
-    """Compute footprint + precentral band for one subject and write npz, csv, png. Returns rows and file paths."""
+def compute_band(sub, subj_dir, out_dir, ann_s, progress=lambda msg: None):
+    """Footprint + precentral band for one subject. Returns the surfaces and the knob masks per side."""
     out_dir = Path(out_dir)
     meta = json.load(open(out_dir / "slices" / sub / "meta.json"))
     surf = surfaces_from_fs(subj_dir, out_dir / "cache", progress)
     progress("projecting outlines to the pial surface")
-    kn = knob(ann_s, meta, surf)
+    return surf, knob(ann_s, meta, surf)
+
+
+def run_band(sub, subj_dir, out_dir, ann_s, progress=lambda msg: None):
+    """Compute footprint + precentral band for one subject and write npz, csv, png. Returns rows and file paths."""
+    out_dir = Path(out_dir)
+    surf, kn = compute_band(sub, subj_dir, out_dir, ann_s, progress)
     q = out_dir / "pial_knob"; q.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(q / f"{sub}.npz", **{f"{k}_{H}": kn[H][k] for H in "LR" for k in ("band", "fp")},
                         **{f"fp_precentral_{H}": kn[H]["fp"] & surf[H]["pre"] for H in "LR"},
                         surf_depth_mm=SURF_DEPTH, fp_dilation_mm=FP_DIL)
     rows = knob_rows(sub, surf, kn)
-    with open(q / "knob_pial.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
+    write_csv(q / "knob_pial.csv", BAND_COLS, rows)
     progress("rendering figure")
     png = knob_figure(sub, surf, kn, q / f"{sub}_pial_knob.png")
     return dict(rows=rows, png=str(png), csv=str(q / "knob_pial.csv"), npz=str(q / f"{sub}.npz"))
+
+
+# ---------------------------------------------------------------- export (one or many subjects -> one folder)
+SUBJECT_COLS = ["subject", "done", "outlines_L", "outlines_R", "z_L", "z_R", "band_L_mm2", "band_R_mm2", "status", "check", "note"]
+EXPORT_README = """Handy {version} export, {when}
+Manual hand-knob delineation on each subject's own FreeSurfer recon. Research use only.
+
+subjects.csv      one row per subject. Read the status and check columns first.
+marks.csv         one row per mark: centre (tkr, scanner, Talairach mm), outline area or trace length
+bands.csv         one row per side: footprint and band area (mm2), span and mean width (mm), band centre (tkr mm)
+annotations.json  the outlines themselves
+figures/          band on the brain surface
+labels/<subject>/ FreeSurfer labels: ?h.knob_band.label, ?h.knob_footprint.label
+masks/            band through the cortex on the grid of the subject's T1.mgz (voxels at least half filled): 1 = left, 2 = right
+
+footprint  the outlines projected outwards onto the pial surface
+band       full width of the precentral gyrus along the footprint
+tkr        FreeSurfer surface coordinates of that subject (same space as ?h.pial)
+Everything is in each subject's own space. Nothing is warped to a template, so do not average coordinates or masks
+across subjects without registering them first.
+Precentral and postcentral come from the subject's own aparc labels (Desikan-Killiany), made by recon-all.
+"""
+
+
+def write_label(path, sub, verts, mask):
+    """FreeSurfer ASCII label; coordinates on the white surface, as FreeSurfer writes them."""
+    v = np.flatnonzero(mask)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"#!ascii label  , from subject {sub} vox2ras=TkReg\n{len(v)}\n")
+        f.writelines(f"{i} {x:.3f} {y:.3f} {z:.3f} 0.0\n" for i, (x, y, z) in zip(v, verts[v]))
+
+
+def ribbon_mask(t1_path, surf, masks):
+    """Voxels of T1.mgz at least half filled by the cortex (white to pial) under each vertex mask ({H: mask});
+    1 = left, 2 = right. NIfTI image."""
+    import nibabel as nib
+    img = nib.load(str(t1_path)); vol = np.zeros(img.shape[:3], np.uint8)
+    k2v = np.linalg.inv(img.header.get_vox2ras_tkr()); per_mm3 = abs(np.linalg.det(k2v[:3, :3]))
+    n, depths = 5, 20
+    bary = np.array([(i + 1 / 3, j + 1 / 3, n - i - j - 2 / 3) for i in range(n) for j in range(n - i)]) / n
+    for code, H in ((1, "L"), (2, "R")):
+        d = surf[H]; f = d["faces"][masks[H][d["faces"]].all(1)]
+        if not len(f): continue
+        w, p = d["white"][f].astype(float), d["pial"][f].astype(float); fill = np.zeros(vol.size)
+        for t in (np.arange(depths) + .5) / depths:                # each sample carries the volume of its bit of cortex
+            s = w + t * (p - w)
+            dv = np.abs((np.cross(s[:, 1] - s[:, 0], s[:, 2] - s[:, 0]) / 2 * (p - w).mean(1)).sum(1)) / depths
+            ijk = np.rint(np.einsum("kj,fjd->fkd", bary, s) @ k2v[:3, :3].T + k2v[:3, 3]).astype(int).reshape(-1, 3)
+            ok = ((ijk >= 0) & (ijk < vol.shape)).all(1)
+            fill += np.bincount(np.ravel_multi_index(ijk[ok].T, vol.shape), np.repeat(dv / len(bary), len(bary))[ok], vol.size)
+        vol[(fill * per_mm3 >= .5).reshape(vol.shape)] = code
+    out = nib.Nifti1Image(vol, img.affine); out.set_qform(img.affine, 1); out.set_sform(img.affine, 1)
+    return out
+
+
+def export_checks(ann_s, meta, kn=None):
+    """Things worth a second look before using the numbers."""
+    out = [] if ann_s.get("done") else ["not marked done"]
+    n = {"L": 0, "R": 0}
+    for z, shapes in sorted(ann_s.get("slices", {}).items(), key=lambda kv: float(kv[0])):
+        here = [sh.get("hemi") for sh in shapes if sh["type"] == "outline"]
+        for H in "LR":
+            n[H] += here.count(H)
+            if here.count(H) > 1: out.append(f"{here.count(H)} {H} outlines on z {float(z):g}")
+        if shapes and f"{float(z):g}" not in meta["pix2scanner"]: out.append(f"marks on z {float(z):g} skipped: no slice")
+    out += [f"no {H} outline" for H in "LR" if not n[H]]
+    if n["L"] and n["R"] and n["L"] != n["R"]: out.append(f"{n['L']} L and {n['R']} R outlines")
+    if kn: out += [f"{H} outline gives no band" for H in "LR" if n[H] and not kn[H]["band"].any()]
+    return out
+
+
+def new_export_dir(dest, when):
+    base = Path(dest) / f"Handy_export_{when:%Y-%m-%d_%H%M}"; d = base; k = 2
+    while True:
+        try:
+            d.mkdir(); return d
+        except FileExistsError:
+            d = base.with_name(f"{base.name}-{k}"); k += 1
+
+
+def export_subjects(items, dest, figures=True, labels=True, masks=True, progress=lambda i, sub, msg: None, cancelled=lambda: False):
+    """Export subjects into a new folder inside dest; the subject folders' results are left as they are.
+    items: [dict(name, path, out, ann, can_band, missing, meta=function returning the slice meta)].
+    The band is always computed afresh, so it matches the outlines. One bad subject does not stop the others."""
+    from datetime import datetime
+    when = datetime.now(); root = new_export_dir(dest, when)
+    (root / "README.txt").write_text(EXPORT_README.format(version=__version__, when=f"{when:%Y-%m-%d %H:%M}"), encoding="utf-8")
+    subj, marks, bands, doc = [], [], [], {}
+    for i, it in enumerate(items):
+        if cancelled(): break
+        sub, a = it["name"], it["ann"]; doc[sub] = a
+        say = lambda msg: progress(i, sub, msg)
+        say("slices")
+        row = dict(subject=sub, done="yes" if a.get("done") else "no", note=a.get("note", ""), status="ok", check="")
+        for H in "LR":
+            z = [f"{float(k):g}" for k, L in sorted(a.get("slices", {}).items(), key=lambda kv: float(kv[0]))
+                 for sh in L if sh["type"] == "outline" and sh.get("hemi") == H]
+            row[f"outlines_{H}"] = len(z); row[f"z_{H}"] = " ".join(dict.fromkeys(z))
+        try:
+            meta = it["meta"](); kn = None
+            marks += mark_rows(sub, a, meta)
+            if not row["outlines_L"] + row["outlines_R"]:
+                row["status"] = "marks only: no outline"
+            elif not it["can_band"]:
+                row["status"] = "marks only: missing " + ", ".join(it["missing"])
+            else:
+                surf, kn = compute_band(sub, it["path"], it["out"], a, say)
+                rows = knob_rows(sub, surf, kn)
+                if figures:
+                    say("figure"); (root / "figures").mkdir(exist_ok=True)
+                    knob_figure(sub, surf, kn, root / "figures" / f"{sub}_knob.png")
+                if labels:
+                    say("labels"); q = root / "labels" / sub; q.mkdir(parents=True, exist_ok=True)
+                    for H, h in HEMIS:
+                        for k, nm in (("band", "knob_band"), ("fp", "knob_footprint")):
+                            if kn[H][k].any(): write_label(q / f"{h}.{nm}.label", sub, surf[H]["white"], kn[H][k])
+                if masks and any(kn[H]["band"].any() for H in "LR"):
+                    import nibabel as nib
+                    say("mask"); (root / "masks").mkdir(exist_ok=True)
+                    nib.save(ribbon_mask(Path(it["path"]) / "mri" / "T1.mgz", surf, {H: kn[H]["band"] for H in "LR"}),
+                             str(root / "masks" / f"{sub}_knob_band.nii.gz"))
+                bands += rows
+                row.update({f"band_{r['hemi']}_mm2": r["band_mm2"] for r in rows if r["band_mm2"]})
+            row["check"] = "; ".join(export_checks(a, meta, kn))
+        except Exception as e:
+            row["status"] = f"failed: {type(e).__name__}: {e}"
+        subj.append(row)
+    write_csv(root / "subjects.csv", SUBJECT_COLS, subj)
+    write_csv(root / "marks.csv", SUMMARY_COLS, marks)
+    write_csv(root / "bands.csv", BAND_COLS, bands)
+    with open(root / "annotations.json", "w") as f:
+        json.dump({"version": 1, "subjects": doc}, f, indent=1)
+    return dict(folder=str(root), subjects=subj, total=len(items))
