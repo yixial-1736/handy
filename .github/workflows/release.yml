@@ -1,0 +1,27 @@
+# Push a tag such as v1.0.0: tests, builds the app, and leaves a DRAFT release with Handy.zip to check and publish.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag matches the version in hk_core.py
+        run: grep -qx "__version__ = \"${GITHUB_REF_NAME#v}\"" hk_core.py
+      - name: Build
+        run: PYTHON="$(command -v python3.12)" ./build.sh --no-install
+      - name: Test
+        run: .venv/bin/python -m pytest -q
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && shasum -a 256 Handy.zip > Handy.zip.sha256)
+          gh release create "$GITHUB_REF_NAME" dist/Handy.zip dist/Handy.zip.sha256 --draft --title "Handy ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md

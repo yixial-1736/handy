@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handy</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#171a21; --panel2:#1f232c; --line:#2c313c; --text:#e6e8ec; --muted:#8b93a3;
+  --accent:#7c9cff; --L:#f5a524; --R:#e040fb; --done:#3ecf8e; --part:#e8b33f; --bad:#ef5b5b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#app{display:grid;grid-template-columns:200px 1fr 250px;grid-template-rows:44px 1fr 112px;height:100vh}
+header{grid-column:1/4;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:14px;font-weight:600;margin:0 8px 0 0}
+#subjName{font-size:15px;font-weight:600;min-width:64px}
+.grp{display:flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px}
+button{background:transparent;color:var(--text);border:0;border-radius:6px;padding:5px 9px;font:inherit;cursor:pointer}
+button:hover{background:#2a2f3a}
+button.on{background:var(--accent);color:#0b1020;font-weight:600}
+button kbd,.k{font:11px ui-monospace,Menlo,monospace;color:var(--muted);margin-left:4px}
+button.on kbd{color:#1b2550}
+#save{margin-left:auto;font-size:12px;color:var(--muted)}
+#save.bad{color:var(--bad);font-weight:600}
+#subjects{grid-row:2/4;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:6px}
+.subj{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer}
+.subj:hover{background:var(--panel2)}
+.subj.cur{background:#2a3150}
+.dot{width:9px;height:9px;border-radius:50%;background:#3a404c;flex:none}
+.dot.part{background:var(--part)} .dot.done{background:var(--done)}
+.subj .n{margin-left:auto;color:var(--muted);font-size:11px}
+.subj .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subj .x{display:none;padding:0 5px;color:var(--muted);font-size:11px}
+.subj:hover .x{display:inline-block} .subj:hover .n{display:none}
+.subj .warn{color:var(--part);font-size:11px}
+#openBtn{background:var(--accent);color:#0b1020;font-weight:600}
+.zrow{display:flex;gap:6px} .zrow input{flex:1;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:12px ui-monospace,Menlo,monospace}
+.btn2{border:1px solid var(--line);background:var(--panel2);padding:5px 9px}
+.btn2:disabled{opacity:.45;cursor:default}
+#bandBtn{width:100%;padding:7px}
+#bandMsg{color:var(--muted);font-size:12px;margin-top:6px;min-height:16px;overflow-wrap:anywhere}
+#bandMsg.bad{color:var(--bad)}
+#zMsg{color:var(--muted);font-size:11px;margin-top:4px;overflow-wrap:anywhere}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:10}
+#modal .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;max-width:96vw;max-height:94vh;overflow:auto}
+#modal img{max-width:100%;display:block;background:#fff;border-radius:6px}
+#modal table{border-collapse:collapse;margin-top:10px;font-size:12px}
+#modal td,#modal th{padding:4px 10px;border-bottom:1px solid var(--line);text-align:right}
+#modal th{color:var(--muted);font-weight:500}
+#modal .bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#modal .bar h3{margin:0;font-size:14px}
+#welcome{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);text-align:center;padding:30px;background:var(--bg)}
+#welcome h2{color:var(--text);margin:0;font-size:20px}
+#welcome button{font-size:15px;padding:10px 20px}
+#welcome code{color:var(--text)}
+#busy{position:absolute;right:12px;top:10px;font-size:12px;color:var(--muted);text-shadow:0 1px 2px #000;pointer-events:none}
+#subjects{grid-column:1} #main{grid-column:2;grid-row:2} #side{grid-column:3} #thumbs{grid-row:3}
+#main{position:relative;overflow:hidden;background:#000;display:flex}
+#ax{position:relative;flex:1;min-width:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+.lat{position:relative;flex:0 0 27%;min-width:0;display:none}
+#main.lat-on .lat{display:block}
+#latL{order:0} #ax{order:1} #latR{order:2}
+#main.radio #latL{order:2} #main.radio #latR{order:0}
+.lat canvas{position:absolute;inset:0;width:100%;height:100%}
+.lat span{position:absolute;left:8px;top:8px;font-size:12px;font-weight:600;color:var(--muted);pointer-events:none}
+.lat em{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-style:normal;font-size:11px;color:var(--muted);pointer-events:none;padding:0 8px;overflow-wrap:anywhere}
+#zlab{position:absolute;left:12px;top:10px;font-size:15px;font-weight:600;text-shadow:0 1px 3px #000;pointer-events:none}
+#readout{position:absolute;left:12px;bottom:10px;font:12px ui-monospace,Menlo,monospace;color:#cfd5df;text-shadow:0 1px 2px #000;pointer-events:none}
+#side{grid-row:2/4;background:var(--panel);border-left:1px solid var(--line);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+#side h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
+label.row{display:flex;align-items:center;gap:8px;margin:4px 0}
+input[type=range]{width:100%}
+textarea{width:100%;min-height:70px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit;resize:vertical}
+#doneBtn{width:100%;padding:8px;border:1px solid var(--line);background:var(--panel2)}
+#doneBtn.isdone{background:var(--done);color:#062014;font-weight:600;border-color:var(--done)}
+#shapes{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.sh{display:flex;align-items:center;gap:6px;padding:3px 6px;background:var(--panel2);border-radius:5px}
+.sh .sw{width:10px;height:10px;border-radius:2px}
+.sh button{margin-left:auto;padding:1px 6px;color:var(--muted)}
+.help{color:var(--muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere;margin-top:auto}
+.help b{color:var(--text);font-weight:600}
+#thumbs{grid-column:2;display:flex;gap:8px;padding:8px;background:var(--panel);border-top:1px solid var(--line)}
+.th{flex:1;position:relative;border:2px solid transparent;border-radius:6px;overflow:hidden;cursor:pointer;background:#000;min-width:0}
+.th.cur{border-color:var(--accent)}
+.th canvas{width:100%;height:100%;display:block}
+.th span{position:absolute;left:6px;top:4px;font-size:12px;font-weight:600;text-shadow:0 1px 2px #000}
+.th em{position:absolute;right:6px;top:4px;font-style:normal;font-size:11px;color:var(--muted);text-shadow:0 1px 2px #000}
+#empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);font-size:14px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Handy</h1>
+    <button id="openBtn" title="Open a FreeSurfer subject folder or SUBJECTS_DIR (⌘O)">Open…</button>
+    <button id="prev" title="Previous subject ( [ )">◀</button>
+    <span id="subjName">–</span>
+    <button id="next" title="Next subject ( ] )">▶</button>
+    <div class="grp" id="tools">
+      <button data-tool="outline" class="on" title="Outline (O)">Outline</button>
+      <button data-tool="trace" title="Trace (T)">Trace</button>
+      <button data-tool="point" title="Point (P)">Point</button>
+      <button data-tool="erase" title="Erase (E)">Erase</button>
+    </div>
+    <div class="grp">
+      <button id="undo" title="Undo (⌘Z)">Undo</button>
+      <button id="redo" title="Redo (⇧⌘Z)">Redo</button>
+      <button id="clear" title="Clear this slice">Clear</button>
+    </div>
+    <div class="grp"><button id="fit" title="Fit view (F)">Fit</button></div>
+    <button id="helpBtn" title="Drag: draw · wheel: zoom · right-drag / space-drag: pan
+1–9, ↑↓: slice · [ ]: subject · O T P E: tools
+C: pial contour · Y: gyri · V: lateral · G: neighbours · D: done · B: band · ⌘O: open · ⌘Z: undo
+Colour = side (orange left, magenta right), from where you draw.
+Image: own T1.mgz, native mm; Talairach only picks the plane.
+Marks saved in native tkr RAS (same space as lh.pial).">?</button>
+    <span id="save">–</span>
+  </header>
+
+  <nav id="subjects"></nav>
+
+  <div id="main">
+    <div class="lat" id="latL" title="Left hemisphere, lateral. Red precentral · blue postcentral · orange = outlines projected on the pial surface"><canvas></canvas><span>L</span><em></em></div>
+    <div id="ax">
+      <canvas id="cv"></canvas>
+      <div id="zlab"></div>
+      <div id="readout"></div>
+    </div>
+    <div class="lat" id="latR" title="Right hemisphere, lateral. Red precentral · blue postcentral · magenta = outlines projected on the pial surface"><canvas></canvas><span>R</span><em></em></div>
+    <div id="busy"></div>
+    <div id="empty"></div>
+    <div id="welcome">
+      <h2>Handy</h2>
+      <div>FreeSurfer subject or SUBJECTS_DIR</div>
+      <button id="openBtn2" class="on">Open…</button>
+    </div>
+  </div>
+
+  <aside id="side">
+    <div>
+      <button id="doneBtn" title="Mark subject done (D)">Mark done</button>
+    </div>
+    <div>
+      <h2>Tal z</h2>
+      <div class="zrow" title="e.g. 48-52 · 48 50 52 54 · 48-62:2 (step 2). Slices with marks are always kept."><input id="zIn" spellcheck="false" placeholder="48-52"><button id="zApply" class="btn2">Apply</button></div>
+      <div id="zMsg"></div>
+    </div>
+    <div>
+      <h2>Band</h2>
+      <button id="bandBtn" class="btn2">Compute</button>
+      <div id="bandMsg"></div>
+      <div style="display:flex;gap:6px;margin-top:4px"><button id="bandShow" class="btn2" style="flex:1">Show</button><button id="reveal" class="btn2" style="flex:1" title="Open the output folder">Folder</button></div>
+    </div>
+    <div>
+      <h2>Display</h2>
+      <label class="row">Bright<input id="bri" type="range" min="-100" max="100" value="0"></label>
+      <label class="row">Contrast<input id="con" type="range" min="-80" max="200" value="0"></label>
+      <label class="row" title="C"><input id="pial" type="checkbox" checked> Pial</label>
+      <label class="row" title="Y · own aparc: red precentral, blue postcentral, yellow central sulcus"><input id="gyri" type="checkbox" checked> Gyri</label>
+      <label class="row" title="V · lateral surfaces with the outlines projected"><input id="latOn" type="checkbox" checked> Lateral</label>
+      <label class="row" title="G"><input id="ghost" type="checkbox" checked> Neighbours</label>
+      <label class="row" title="L on the right"><input id="radio" type="checkbox"> Radiological</label>
+      <button id="resetDisp" style="padding:3px 0;color:var(--muted)" title="Reset brightness / contrast">Reset</button>
+    </div>
+    <div>
+      <h2>Marks</h2>
+      <div id="shapes"></div>
+    </div>
+    <div>
+      <textarea id="note" placeholder="Note"></textarea>
+    </div>
+    <div class="help" id="outpath" title="Output file"></div>
+  </aside>
+
+  <div id="thumbs"></div>
+</div>
+<div id="modal"><div class="box">
+  <div class="bar"><h3 id="mTitle"></h3><span style="margin-left:auto"></span><button id="mReveal" class="btn2">Folder</button><button id="mClose" class="btn2" title="Esc">Close</button></div>
+  <img id="mImg" alt="">
+  <table id="mTab"></table>
+</div></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const cv = $("#cv"), ctx = cv.getContext("2d");
+const COL = { L: getComputedStyle(document.documentElement).getPropertyValue("--L").trim(),
+              R: getComputedStyle(document.documentElement).getPropertyValue("--R").trim() };
+
+let metas = {}, subs = [], info = {}, ann = { version: 1, subjects: {} };
+let cur = null, zi = 0, tool = "outline";
+let view = { s: 1, ox: 0, oy: 0 };
+const imgs = {}, pials = {};            // sub -> {z: {raw: ImageData-source canvas, adj: canvas}}
+const hist = {}, redoS = {};
+let drawing = null, panning = null, spaceDown = false, mouse = null;
+let disp = { bri: 0, con: 0, ghost: true, radio: false, pial: true, gyri: true, lat: true };
+const lat = {};                          // sub -> {state, msg, views, base: {L, R}, knob: {L, R}}
+
+/* ---------- data ---------- */
+function S(sub = cur) {
+  if (!ann.subjects[sub]) ann.subjects[sub] = { done: false, note: "", slices: {} };
+  const s = ann.subjects[sub]; s.slices = s.slices || {}; return s;
+}
+const M = () => metas[cur];
+const Z = () => M().z[zi];
+const zkey = z => String(+z);
+function shapesAt(z, sub = cur) { return S(sub).slices[zkey(z)] || []; }
+function nShapes(sub) { return Object.values(S(sub).slices).reduce((a, l) => a + l.length, 0); }
+
+function apply4(m, p) { return [0, 1, 2].map(i => m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3]); }
+// pixel (col,row) on slice z -> native scanner RAS (rigid, from the subject's own recon)
+function pixToScanner(c, r, z = Z(), m = M()) { const A = m.pix2scanner[zkey(z)]; return [0, 1, 2].map(i => A[i][0] * c + A[i][1] * r + A[i][2]); }
+const pixToTkr = (c, r) => apply4(M().scanner2tkr, pixToScanner(c, r));
+const pixToTal = (c, r) => apply4(M().scanner2tal, pixToScanner(c, r));
+const r2 = v => Math.round(v * 100) / 100;
+
+function finishShape(type, pix) {
+  const m = M();
+  const scanner = pix.map(([c, r]) => pixToScanner(c, r));
+  const tal = scanner.map(p => apply4(m.scanner2tal, p).map(r2));
+  const mx = tal.reduce((a, p) => a + p[0], 0) / tal.length;
+  const sh = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type,
+    hemi: mx < 0 ? "L" : "R",
+    pix: pix.map(p => p.map(r2)),
+    tkr: scanner.map(p => apply4(m.scanner2tkr, p).map(r2)),   // native FreeSurfer surface space (lh.pial etc.)
+    scanner: scanner.map(p => p.map(r2)),
+    tal,                                                         // reference only
+  };
+  pushHist(); const k = zkey(Z());
+  (S().slices[k] = S().slices[k] || []).push(sh); changed();
+}
+
+/* ---------- undo ---------- */
+function snap() { return JSON.stringify(S().slices); }
+function pushHist() { (hist[cur] = hist[cur] || []).push(snap()); if (hist[cur].length > 200) hist[cur].shift(); redoS[cur] = []; }
+function undo() { const h = hist[cur]; if (!h || !h.length) return; (redoS[cur] = redoS[cur] || []).push(snap()); S().slices = JSON.parse(h.pop()); changed(); }
+function redo() { const r = redoS[cur]; if (!r || !r.length) return; (hist[cur] = hist[cur] || []).push(snap()); S().slices = JSON.parse(r.pop()); changed(); }
+
+/* ---------- saving ---------- */
+let saveT = null, saving = false, dirty = false;
+function changed() { dirty = true; setSave("Unsaved…"); clearTimeout(saveT); saveT = setTimeout(save, 350); render(); renderThumbs(); renderList(); renderShapes(); }
+async function save() {
+  if (saving) { saveT = setTimeout(save, 300); return; }
+  saving = true; dirty = false;
+  try {
+    const r = await fetch("/api/annotations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ann) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error);
+    if (!dirty) setSave("Saved " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    refreshKnob(cur);
+  } catch (e) { dirty = true; setSave("NOT SAVED – server not reachable", true); }
+  saving = false;
+}
+function setSave(t, bad) { const e = $("#save"); e.textContent = t; e.classList.toggle("bad", !!bad); }
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ---------- images ---------- */
+function loadImage(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); }
+async function ensureImages(sub) {
+  if (imgs[sub]) return imgs[sub];
+  const m = metas[sub], out = {};
+  await Promise.all(m.z.map(async z => {
+    const im = await loadImage(`/slices/${encodeURIComponent(sub)}/${m.files[zkey(z)]}?v=${m._v || 0}`);
+    const raw = document.createElement("canvas"); raw.width = m.width; raw.height = m.height;
+    raw.getContext("2d").drawImage(im, 0, 0);
+    const adj = document.createElement("canvas"); adj.width = m.width; adj.height = m.height;
+    out[zkey(z)] = { raw, adj, px: raw.getContext("2d").getImageData(0, 0, m.width, m.height) };
+    const gf = m.gyri && m.gyri[zkey(z)];
+    if (gf) try { out[zkey(z)].gy = await loadImage(`/slices/${encodeURIComponent(sub)}/${gf}?v=${m._v || 0}`); } catch (e) {}
+  }));
+  try { const r = await fetch(`/slices/${encodeURIComponent(sub)}/contours.json?v=${m._v || 0}`); pials[sub] = r.ok ? await r.json() : null; } catch (e) { pials[sub] = null; }
+  imgs[sub] = out; adjust(sub); return out;
+}
+function adjust(sub) {
+  const set = imgs[sub]; if (!set) return;
+  const b = disp.bri * 1.28, c = disp.con >= 0 ? 1 + disp.con / 50 : 1 + disp.con / 100;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = (v - 128) * c + 128 + b;
+  for (const k in set) {
+    const { px, adj } = set[k], o = new ImageData(px.width, px.height), d = px.data, e = o.data;
+    for (let i = 0; i < d.length; i += 4) { const v = lut[d[i]]; e[i] = e[i + 1] = e[i + 2] = v; e[i + 3] = 255; }
+    adj.getContext("2d").putImageData(o, 0, 0);
+  }
+}
+
+/* ---------- view transforms ---------- */
+function toScreen(c, r) {
+  const u = c + 0.5, w = M().width;
+  return [view.ox + view.s * (disp.radio ? w - u : u), view.oy + view.s * (r + 0.5)];
+}
+function toImg(x, y) {
+  const w = M().width; let u = (x - view.ox) / view.s; if (disp.radio) u = w - u;
+  return [u - 0.5, (y - view.oy) / view.s - 0.5];
+}
+function fit() {
+  if (!cur || !M()) return; const m = M(), W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) { view.s = 0; return; }                 // laid out later; the resize observer fits again
+  view.s = Math.min(W / m.width, H / m.height) * 0.96;
+  view.ox = (W - m.width * view.s) / 2; view.oy = (H - m.height * view.s) / 2; render();
+}
+function resize() {
+  const d = devicePixelRatio || 1; cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0); render(); renderThumbs();
+}
+
+/* ---------- drawing ---------- */
+function pathShape(g, sh, map, opts = {}) {
+  const pts = sh.pix.map(([c, r]) => map(c, r));
+  g.save(); g.strokeStyle = g.fillStyle = COL[sh.hemi] || "#fff";
+  g.globalAlpha = opts.alpha ?? 1; g.lineWidth = opts.lw ?? 2; g.lineJoin = g.lineCap = "round";
+  if (opts.dash) g.setLineDash(opts.dash);
+  if (sh.type === "point") {
+    const [x, y] = pts[0], rr = opts.pr ?? 5;
+    g.beginPath(); g.arc(x, y, rr, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(x - rr - 4, y); g.lineTo(x - rr + 1, y); g.moveTo(x + rr - 1, y); g.lineTo(x + rr + 4, y);
+    g.moveTo(x, y - rr - 4); g.lineTo(x, y - rr + 1); g.moveTo(x, y + rr - 1); g.lineTo(x, y + rr + 4); g.stroke();
+  } else {
+    g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    if (sh.type === "outline") { g.closePath(); if (!opts.dash) { g.globalAlpha *= 0.4; g.fill(); g.globalAlpha = opts.alpha ?? 1; } }
+    g.stroke();
+  }
+  g.restore();
+}
+function render() {
+  const W = cv.clientWidth, H = cv.clientHeight; ctx.clearRect(0, 0, W, H);
+  if (!cur || !imgs[cur]) return;
+  const m = M(), set = imgs[cur], im = set[zkey(Z())].adj;
+  ctx.save(); ctx.imageSmoothingEnabled = view.s < 4; ctx.imageSmoothingQuality = "high";
+  if (disp.radio) { ctx.translate(view.ox + view.s * m.width, view.oy); ctx.scale(-view.s, view.s); }
+  else { ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s); }
+  ctx.drawImage(im, 0, 0);
+  const gy = set[zkey(Z())].gy; if (disp.gyri && gy) ctx.drawImage(gy, 0, 0);
+  ctx.restore();
+  // side letters
+  const [lx] = toScreen(0, 0), [rx] = toScreen(m.width - 1, 0), [, my] = toScreen(0, m.height / 2);
+  ctx.save(); ctx.font = "600 14px -apple-system,sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.textBaseline = "middle";
+  const inw = disp.radio ? -12 : 12;   // nudge toward the image centre
+  ctx.textAlign = "center"; ctx.fillText("L", lx + inw, my); ctx.fillText("R", rx - inw, my);
+  const [cx, ty] = toScreen(m.width / 2, 0), [, by] = toScreen(0, m.height - 1);
+  ctx.fillText("A", cx, ty + 12); ctx.fillText("P", cx, by - 12); ctx.restore();
+  // neighbours
+  drawPial();
+  if (disp.ghost) for (const dz of [-1, 1]) { const j = zi + dz; if (j < 0 || j >= m.z.length) continue;
+    for (const sh of shapesAt(m.z[j])) pathShape(ctx, sh, toScreen, { alpha: 0.45, lw: 1.2, dash: [4, 4], pr: 4 }); }
+  for (const sh of shapesAt(Z())) pathShape(ctx, sh, toScreen);
+  if (drawing && drawing.pix.length) pathShape(ctx, { type: drawing.type === "outline" ? "trace" : drawing.type, hemi: drawing.hemi, pix: drawing.pix }, toScreen);
+  $("#zlab").textContent = `z ${Z()}`;
+  renderLat();
+}
+function drawPial() {
+  const P = disp.pial && pials[cur] && pials[cur][zkey(Z())]; if (!P) return;
+  ctx.save(); ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(120,255,140,.85)"; ctx.beginPath();
+  for (const H of ["L", "R"]) { const a = P[H] || [];
+    for (let i = 0; i < a.length; i += 4) { const [x0, y0] = toScreen(a[i], a[i + 1]), [x1, y1] = toScreen(a[i + 2], a[i + 3]); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); } }
+  ctx.stroke(); ctx.restore();
+}
+function renderThumbs() {
+  const box = $("#thumbs"); if (!cur || !imgs[cur]) { box.innerHTML = ""; return; }
+  const m = M();
+  if (box.dataset.sub !== cur || box.children.length !== m.z.length) {
+    box.innerHTML = ""; box.dataset.sub = cur;
+    m.z.forEach((z, j) => { const d = document.createElement("div"); d.className = "th";
+      d.innerHTML = `<canvas></canvas><span>${z}</span><em></em>`; d.onclick = () => setSlice(j); box.appendChild(d); });
+  }
+  [...box.children].forEach((d, j) => {
+    d.classList.toggle("cur", j === zi);
+    const c = d.querySelector("canvas"), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    c.width = w * dpr; c.height = h * dpr; const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const s = Math.min(w / m.width, h / m.height), ox = (w - m.width * s) / 2, oy = (h - m.height * s) / 2;
+    g.save(); if (disp.radio) { g.translate(ox + s * m.width, oy); g.scale(-s, s); } else { g.translate(ox, oy); g.scale(s, s); }
+    g.drawImage(imgs[cur][zkey(m.z[j])].adj, 0, 0); g.restore();
+    const map = (cc, r) => { const u = cc + 0.5; return [ox + s * (disp.radio ? m.width - u : u), oy + s * (r + 0.5)]; };
+    const L = shapesAt(m.z[j]); for (const sh of L) pathShape(g, sh, map, { lw: 1.2, pr: 2.5 });
+    d.querySelector("em").textContent = L.length ? `${L.length}` : "";
+  });
+}
+function renderList() {
+  const nav = $("#subjects");
+  nav.innerHTML = subs.map(s => { const st = S(s), n = nShapes(s), I = info[s] || {};
+    const warn = !I.can_slice ? ' <span class="warn" title="cannot open">✕</span>' : !I.can_band ? ' <span class="warn" title="no band: missing ' + esc((I.missing || []).join(", ")) + '">!</span>' : "";
+    return `<div class="subj${s === cur ? " cur" : ""}" data-s="${esc(s)}" title="${esc(I.path || "")}"><span class="dot ${st.done ? "done" : n ? "part" : ""}"></span><span class="nm">${esc(s)}</span>${warn}<span class="n">${n || ""}</span><button class="x" title="Remove from list (keeps the files)">✕</button></div>`; }).join("")
+    + `<div style="padding:8px;color:var(--muted);font-size:11px">${subs.length ? subs.filter(s => S(s).done).length + "/" + subs.length : ""}</div>`;
+  nav.querySelectorAll(".subj").forEach(e => e.onclick = ev => { if (ev.target.classList.contains("x")) { ev.stopPropagation(); removeSubject(e.dataset.s); } else setSubject(e.dataset.s); });
+  const db = $("#doneBtn"), dn = cur && S().done;
+  db.classList.toggle("isdone", !!dn); db.textContent = dn ? "✓ Done" : "Mark done";
+}
+function renderShapes() {
+  const box = $("#shapes"); if (!cur) { box.innerHTML = ""; return; }
+  const L = shapesAt(Z());
+  box.innerHTML = L.length ? L.map((sh, i) => {
+    const t = sh.tkr, mean = i => (t.reduce((a, p) => a + p[i], 0) / t.length).toFixed(0);
+    return `<div class="sh" title="tkr RAS (${mean(0)}, ${mean(1)}, ${mean(2)})"><span class="sw" style="background:${COL[sh.hemi]}"></span>${esc(sh.type)}<button data-i="${i}" title="Delete">✕</button></div>`;
+  }).join("") : `<span class="k" style="margin:0">–</span>`;
+  box.querySelectorAll("button").forEach(b => b.onclick = () => { pushHist(); shapesAt(Z()).splice(+b.dataset.i, 1); changed(); });
+}
+
+/* ---------- lateral views ---------- */
+function layoutLat() {
+  const mn = $("#main"), was = mn.classList.contains("lat-on");
+  mn.classList.toggle("lat-on", !!disp.lat); mn.classList.toggle("radio", !!disp.radio);
+  if (was !== !!disp.lat && cur) requestAnimationFrame(() => { resize(); fit(); });
+}
+async function loadLateral(s) {
+  if (lat[s] && (lat[s].state === "done" || lat[s].loading)) { renderLat(); return; }
+  lat[s] = { loading: true, state: "running", msg: "" };
+  try {
+    while (true) {
+      const j = await fetch(`/api/lateral/${encodeURIComponent(s)}`).then(r => r.json());
+      Object.assign(lat[s], { state: j.state, msg: j.msg || j.error || "" });
+      if (cur === s) renderLat();
+      if (j.state === "done") {
+        lat[s].views = j.views; lat[s].base = {}; lat[s].knob = {};
+        await Promise.all(["L", "R"].map(async H => { lat[s].base[H] = await loadImage(`/lateral/${encodeURIComponent(s)}/${H}.png?t=${Date.now()}`); }));
+        break;
+      }
+      if (j.state !== "running") break;
+      await new Promise(ok => setTimeout(ok, 600));
+    }
+  } catch (e) { lat[s].state = "error"; lat[s].msg = e.message; }
+  lat[s].loading = false;
+  if (lat[s].state === "done") await refreshKnob(s);
+  if (cur === s) renderLat();
+}
+let knobTok = 0;
+async function refreshKnob(s) {
+  const L = s && lat[s]; if (!L || L.state !== "done") return;
+  const tok = ++knobTok;
+  try {
+    const ims = await Promise.all(["L", "R"].map(H => loadImage(`/lateral/${encodeURIComponent(s)}/${H}_knob.png?t=${Date.now()}`)));
+    if (tok !== knobTok) return;
+    L.knob = { L: ims[0], R: ims[1] }; if (cur === s) renderLat();
+  } catch (e) {}
+}
+function renderLat() {
+  for (const H of ["L", "R"]) {
+    const box = $(H === "L" ? "#latL" : "#latR"), c = box.querySelector("canvas"), em = box.querySelector("em");
+    const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w || !h) continue;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const L = cur && lat[cur];
+    em.textContent = !L ? "" : L.state === "running" ? (L.msg || "…") + "…" : L.state === "na" || L.state === "error" ? L.msg : "";
+    if (!L || L.state !== "done" || !L.base || !L.base[H]) continue;
+    const im = L.base[H], v = L.views[H], pad = 8, top = 26;
+    // whole hemisphere on top, close-up of the pre/postcentral strip below
+    const fs = Math.min((w - 2 * pad) / im.width, (h * 0.34) / im.height);
+    const full = [0, 0, im.width, im.height], fd = [(w - im.width * fs) / 2, top, im.width * fs, im.height * fs];
+    const cr = v.crop, cw = cr[2] - cr[0], ch = cr[3] - cr[1], y2 = fd[1] + fd[3] + 14;
+    const cs = Math.min((w - 2 * pad) / cw, (h - y2 - 30) / ch), cd = [(w - cw * cs) / 2, y2, cw * cs, ch * cs];
+    drawLatView(g, L, H, v, im, full, fd);
+    drawLatView(g, L, H, v, im, [cr[0], cr[1], cw, ch], cd);
+    g.save(); g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1;
+    g.strokeRect(fd[0] + cr[0] * fs, fd[1] + cr[1] * fs, cw * fs, ch * fs); g.restore();
+  }
+}
+// draw source rect src=[x,y,w,h] of a lateral render into dst=[x,y,w,h], with the knob projection and the current slice plane
+function drawLatView(g, L, H, v, im, src, dst) {
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(im, ...src, ...dst);
+  if (L.knob && L.knob[H]) g.drawImage(L.knob[H], ...src, ...dst);
+  if (!imgs[cur] || !M()) return;
+  const m = M(), k = v.w / (v.win[1] - v.win[0]), sc = dst[2] / src[2], col = H === "L" ? m.width * 0.25 : m.width * 0.75;
+  const P = [-0.5, 1.5].map(f => { const t = pixToTkr(col, f * m.height), q = [0, 1, 2].map(i => v.R[i][0] * t[0] + v.R[i][1] * t[1] + v.R[i][2] * t[2]);
+    const ix = (q[1] - v.win[0]) * k, iy = v.h - 1 - (q[2] - v.win[2]) * k; return [dst[0] + (ix - src[0]) * sc, dst[1] + (iy - src[1]) * sc]; });
+  g.save(); g.beginPath(); g.rect(...dst); g.clip();
+  g.strokeStyle = "rgba(255,225,0,.85)"; g.lineWidth = 1; g.setLineDash([5, 4]);
+  g.beginPath(); g.moveTo(...P[0]); g.lineTo(...P[1]); g.stroke(); g.restore();
+}
+
+/* ---------- navigation ---------- */
+async function setSubject(s) {
+  if (!info[s]) return;
+  $("#welcome").style.display = "none"; $("#empty").style.display = "none";
+  const prev = cur; cur = null; drawing = null; render(); $("#thumbs").innerHTML = "";
+  $("#subjName").textContent = s; $("#note").value = S(s).note || "";
+  if (!metas[s]) {
+    busy("…");
+    try { const r = await fetch(`/api/meta/${encodeURIComponent(s)}`); const m = await r.json(); if (m.error) throw new Error(m.error); m._v = Date.now(); metas[s] = m; }
+    catch (e) { busy(""); cur = null; renderList(); showEmpty(`Cannot open ${esc(s)}:<br>${esc(e.message)}`); return; }
+    busy("");
+  }
+  cur = s; if (prev !== s) zi = Math.floor(metas[s].z.length / 2); zi = Math.min(zi, metas[s].z.length - 1);
+  renderList(); renderShapes(); subjectPanel();
+  await ensureImages(s); if (cur !== s) return; fit(); renderThumbs(); renderList(); renderShapes();
+  loadLateral(s);
+}
+function showEmpty(html) { const e = $("#empty"); e.innerHTML = html; e.style.display = "flex"; }
+function busy(t) { $("#busy").textContent = t; }
+function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
+function subjectPanel() {
+  const I = info[cur] || {}, m = metas[cur];
+  $("#zIn").value = m ? compactZ(m.z) : "";
+  $("#outpath").textContent = I.out ? "…/" + I.out.split("/").slice(-2).join("/") : ""; $("#outpath").title = I.out ? I.out + "/annotations.json" : "";
+  const b = $("#bandBtn"); b.disabled = !I.can_band;
+  b.title = I.can_band ? "Project the outlines onto the pial surface and take the full-width precentral band" : "Missing: " + (I.missing || []).join(", ");
+  $("#bandShow").disabled = !I.has_band;
+  if (!bandJob || bandJob.sub !== cur) { const bm = $("#bandMsg"); bm.classList.remove("bad");
+    bm.textContent = I.can_band ? "" : "No surfaces / labels"; bm.title = I.can_band ? "" : "Missing: " + (I.missing || []).join(", "); }
+}
+function compactZ(z) {
+  const out = []; let i = 0;
+  while (i < z.length) { let j = i; const d = z[i + 1] - z[i];
+    while (j + 1 < z.length && Math.abs(z[j + 1] - z[j] - d) < 1e-6) j++;
+    if (j - i >= 2) { out.push(`${z[i]}-${z[j]}` + (Math.abs(d - 1) > 1e-6 ? `:${+d.toFixed(2)}` : "")); i = j + 1; } else { out.push(String(z[i])); i++; } }
+  return out.join(" ");
+}
+function parseZ(t) {
+  const z = new Set();
+  for (const tok of t.split(/[\s,;]+/).filter(Boolean)) {
+    const m = tok.match(/^(-?\d+(?:\.\d+)?)(?:(?:-|to|\.\.)(-?\d+(?:\.\d+)?)(?::(\d+(?:\.\d+)?))?)?$/);
+    if (!m) throw new Error(`cannot read "${tok}"`);
+    const a = +m[1], b = m[2] !== undefined ? +m[2] : a, st = m[3] !== undefined ? +m[3] : 1;
+    if (st <= 0) throw new Error("step must be > 0");
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    for (let v = lo; v <= hi + 1e-6; v += st) z.add(Math.round(v * 100) / 100);
+  }
+  const L = [...z].sort((a, b) => a - b);
+  if (!L.length) throw new Error("no z levels"); if (L.length > 60) throw new Error("at most 60 slices");
+  if (L.some(v => v < -60 || v > 85)) throw new Error("Talairach z must be within -60…85 mm");
+  return L;
+}
+async function applyZ() {
+  if (!cur) return; let z; const msg = $("#zMsg");
+  try { z = parseZ($("#zIn").value); } catch (e) { msg.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; return; }
+  const s = cur, keepZ = Z(); busy("…"); $("#zApply").disabled = true;
+  try {
+    await save();
+    const r = await fetch("/api/zlevels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s, z }) });
+    const m = await r.json(); if (m.error) throw new Error(m.error); m._v = Date.now();
+    metas[s] = m; delete imgs[s]; delete pials[s];
+    const kept = m.z.filter(v => !z.includes(v));
+    msg.innerHTML = kept.length ? `kept ${kept.join(", ")} (marked)` : "";
+    if (cur === s) { const j = m.z.indexOf(keepZ); zi = j >= 0 ? j : Math.min(zi, m.z.length - 1); await ensureImages(s); $("#thumbs").innerHTML = ""; subjectPanel(); render(); renderThumbs(); renderShapes(); }
+  } catch (e) { msg.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
+  busy(""); $("#zApply").disabled = false;
+}
+async function refreshSubjects(added) {
+  const r = await fetch("/api/subjects").then(r => r.json());
+  info = {}; r.subjects.forEach(x => info[x.name] = x); subs = r.subjects.map(x => x.name);
+  const a = await fetch("/api/annotations").then(r => r.json());
+  for (const s of subs) if (!ann.subjects[s]) ann.subjects[s] = a.subjects[s] || { done: false, note: "", slices: {} };
+  renderList(); return r;
+}
+async function openFolder() {
+  let j;
+  try {
+    j = await fetch("/api/pick", { method: "POST", body: "{}" }).then(r => r.json());
+    if (j.cancelled) return; if (j.error) throw new Error(j.error);
+  } catch (e) { alert(e.message); return; }
+  await refreshSubjects();
+  if (j.added && j.added.length) await setSubject(j.added[0]);
+}
+async function removeSubject(s) {
+  await save(); await fetch("/api/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s }) });
+  delete metas[s]; delete imgs[s]; delete ann.subjects[s]; await refreshSubjects();
+  if (cur === s) { cur = null; render(); $("#thumbs").innerHTML = ""; $("#subjName").textContent = "–";
+    if (subs.length) setSubject(subs[0]); else $("#welcome").style.display = "flex"; }
+}
+let bandJob = null;
+async function computeBand() {
+  if (!cur || !(info[cur] || {}).can_band || (bandJob && bandJob.state === "running")) return;
+  const s = cur, bm = $("#bandMsg"); bm.classList.remove("bad");
+  const nOut = Object.values(S(s).slices).flat().filter(x => x.type === "outline").length;
+  if (!nOut) { bm.textContent = "Needs an outline"; return; }
+  await save(); $("#bandBtn").disabled = true; bm.textContent = "…";
+  try {
+    const r = await fetch("/api/band", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s }) }).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    bandJob = { id: r.job, sub: s, state: "running" };
+    while (true) {
+      await new Promise(ok => setTimeout(ok, 500));
+      const j = await fetch(`/api/job/${r.job}`).then(r => r.json()); bandJob.state = j.state;
+      if (cur === s) bm.textContent = j.state === "running" ? `${j.msg}…` : "";
+      if (j.state === "done") { info[s].has_band = true; if (cur === s) { subjectPanel(); bm.textContent = ""; showBand(s, j.result.rows); } break; }
+      if (j.state === "error") throw new Error(j.error);
+    }
+  } catch (e) { if (cur === s) { bm.classList.add("bad"); bm.textContent = e.message; } }
+  bandJob = null; if (cur === s) $("#bandBtn").disabled = !(info[cur] || {}).can_band;
+}
+async function showBand(s = cur, rows) {
+  if (!s) return;
+  if (!rows) rows = (await fetch(`/api/bandinfo/${encodeURIComponent(s)}`).then(r => r.json())).rows || [];
+  $("#mTitle").textContent = s;
+  $("#mImg").src = `/band/${encodeURIComponent(s)}?t=${Date.now()}`;
+  const f = v => v === null || v === undefined || v === "" || v === "nan" ? "–" : v;
+  const cols = [["hemi", ""], ["band_mm2", "Band mm²"], ["footprint_mm2", "Footprint mm²"], ["footprint_precentral_pct", "% pre"],
+    ["span_mm", "Span mm"], ["tkr_x", "x"], ["tkr_y", "y"], ["tkr_z", "z"]];
+  $("#mTab").innerHTML = `<tr>${cols.map(c => `<th>${c[1]}</th>`).join("")}</tr>` + rows.map(r => `<tr>${cols.map(c => `<td>${esc(f(r[c[0]]))}</td>`).join("")}</tr>`).join("");
+  $("#modal").style.display = "flex";
+}
+function reveal() { if (cur) fetch("/api/reveal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: cur }) }); }
+function setSlice(j) { if (!cur) return; zi = Math.max(0, Math.min(M().z.length - 1, j)); render(); renderThumbs(); renderShapes(); }
+function step(d) { const i = subs.indexOf(cur); if (i < 0) return; setSubject(subs[(i + d + subs.length) % subs.length]); }
+function setTool(t) { tool = t; document.querySelectorAll("#tools button").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+  cv.style.cursor = t === "erase" ? "not-allowed" : "crosshair"; }
+
+/* ---------- hit test ---------- */
+function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function inside(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+  const [xi, yi] = poly[i], [xj, yj] = poly[j];
+  if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) c = !c; } return c; }
+function hit(x, y) {
+  const L = shapesAt(Z());
+  for (let i = L.length - 1; i >= 0; i--) { const pts = L[i].pix.map(([c, r]) => toScreen(c, r));
+    if (L[i].type === "point") { if (Math.hypot(pts[0][0] - x, pts[0][1] - y) < 10) return i; continue; }
+    const segs = L[i].type === "outline" ? pts.concat([pts[0]]) : pts;
+    for (let k = 1; k < segs.length; k++) if (segDist([x, y], segs[k - 1], segs[k]) < 7) return i;
+    if (L[i].type === "outline" && inside([x, y], pts)) return i; }
+  return -1;
+}
+
+/* ---------- pointer ---------- */
+function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => {
+  if (!cur || !imgs[cur]) return; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e);
+  if (e.button === 1 || e.button === 2 || spaceDown) { panning = { x, y, ox: view.ox, oy: view.oy }; cv.style.cursor = "grabbing"; return; }
+  if (e.button !== 0) return;
+  const [c, r] = toImg(x, y);
+  if (tool === "erase") { const i = hit(x, y); if (i >= 0) { pushHist(); shapesAt(Z()).splice(i, 1); changed(); } return; }
+  if (tool === "point") { finishShape("point", [[c, r]]); return; }
+  drawing = { type: tool, pix: [[c, r]], hemi: pixToTal(c, r)[0] < 0 ? "L" : "R" };
+});
+cv.addEventListener("pointermove", e => {
+  if (!cur) return; const [x, y] = pos(e); mouse = [x, y];
+  if (panning) { view.ox = panning.ox + x - panning.x; view.oy = panning.oy + y - panning.y; render(); return; }
+  const [c, r] = toImg(x, y), k = pixToTkr(c, r), t = pixToTal(c, r);
+  $("#readout").textContent = `tkr ${k.map(v => v.toFixed(1)).join(", ")}  ·  Tal ${t[0].toFixed(0)}, ${t[1].toFixed(0)}, ${Z()}`;
+  if (drawing) { const last = drawing.pix[drawing.pix.length - 1];
+    if (Math.hypot(c - last[0], r - last[1]) * view.s >= 2) { drawing.pix.push([c, r]); render(); } }
+});
+function endDraw() {
+  if (panning) { panning = null; cv.style.cursor = tool === "erase" ? "not-allowed" : "crosshair"; return; }
+  if (!drawing) return; const d = drawing; drawing = null;
+  if (d.pix.length >= (d.type === "outline" ? 3 : 2)) finishShape(d.type, d.pix); else render();
+}
+cv.addEventListener("pointerup", endDraw); cv.addEventListener("pointercancel", endDraw);
+cv.addEventListener("pointerleave", () => { $("#readout").textContent = ""; });
+cv.addEventListener("wheel", e => {
+  if (!cur) return; e.preventDefault(); const [x, y] = pos(e);
+  const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), s2 = Math.max(0.3, Math.min(40, view.s * f)), k = s2 / view.s;
+  view.ox = x - (x - view.ox) * k; view.oy = y - (y - view.oy) * k; view.s = s2; render();
+}, { passive: false });
+
+/* ---------- controls ---------- */
+document.querySelectorAll("#tools button").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$("#openBtn").onclick = openFolder; $("#openBtn2").onclick = openFolder;
+$("#zApply").onclick = applyZ; $("#zIn").addEventListener("keydown", e => { if (e.key === "Enter") applyZ(); });
+$("#bandBtn").onclick = computeBand; $("#bandShow").onclick = () => showBand(); $("#reveal").onclick = reveal; $("#mReveal").onclick = reveal;
+$("#mClose").onclick = () => { $("#modal").style.display = "none"; };
+$("#modal").onclick = e => { if (e.target.id === "modal") $("#modal").style.display = "none"; };
+$("#prev").onclick = () => step(-1); $("#next").onclick = () => step(1);
+$("#undo").onclick = undo; $("#redo").onclick = redo; $("#fit").onclick = fit;
+$("#clear").onclick = () => { if (!cur || !shapesAt(Z()).length) return; pushHist(); S().slices[zkey(Z())] = []; changed(); };
+$("#doneBtn").onclick = () => { if (!cur) return; S().done = !S().done; changed(); };
+$("#note").oninput = e => { if (!cur) return; S().note = e.target.value; dirty = true; clearTimeout(saveT); saveT = setTimeout(save, 700); setSave("Unsaved…"); };
+function dispChanged() {
+  disp.bri = +$("#bri").value; disp.con = +$("#con").value; disp.ghost = $("#ghost").checked; disp.radio = $("#radio").checked; disp.pial = $("#pial").checked;
+  disp.gyri = $("#gyri").checked; disp.lat = $("#latOn").checked; layoutLat();
+  for (const s in imgs) adjust(s); render(); renderThumbs();
+  try { localStorage.setItem("hk_disp", JSON.stringify(disp)); } catch (e) {}
+}
+["#bri", "#con", "#ghost", "#radio", "#pial", "#gyri", "#latOn"].forEach(s => $(s).addEventListener("input", dispChanged));
+$("#resetDisp").onclick = () => { $("#bri").value = 0; $("#con").value = 0; dispChanged(); };
+
+addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") { e.preventDefault(); openFolder(); } return; }
+  const k = e.key, mod = e.metaKey || e.ctrlKey;
+  if (k === "Escape" && $("#modal").style.display === "flex") { $("#modal").style.display = "none"; return; }
+  if (mod && k.toLowerCase() === "o") { e.preventDefault(); openFolder(); return; }
+  if (mod && k.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+  if (mod) return;
+  if (k === " ") { spaceDown = true; cv.style.cursor = "grab"; e.preventDefault(); return; }
+  if (/^[0-9]$/.test(k)) return setSlice(k === "0" ? 9 : +k - 1);
+  const map = { o: () => setTool("outline"), t: () => setTool("trace"), p: () => setTool("point"), e: () => setTool("erase"),
+    c: () => { $("#pial").checked = !$("#pial").checked; dispChanged(); },
+    y: () => { $("#gyri").checked = !$("#gyri").checked; dispChanged(); },
+    v: () => { $("#latOn").checked = !$("#latOn").checked; dispChanged(); },
+    b: computeBand, f: fit, g: () => { $("#ghost").checked = !$("#ghost").checked; dispChanged(); }, d: () => $("#doneBtn").click(),
+    "[": () => step(-1), "]": () => step(1), ArrowUp: () => setSlice(zi + 1), ArrowDown: () => setSlice(zi - 1),
+    ArrowLeft: () => step(-1), ArrowRight: () => step(1), Escape: () => { drawing = null; render(); } };
+  const fn = map[k] || map[k.toLowerCase()]; if (fn) { e.preventDefault(); fn(); }
+});
+addEventListener("keyup", e => { if (e.key === " ") { spaceDown = false; cv.style.cursor = tool === "erase" ? "not-allowed" : "crosshair"; } });
+new ResizeObserver(() => { const had = cv.width; resize(); if (!had || !view.s) fit(); }).observe($("#ax"));
+
+/* ---------- start ---------- */
+(async function init() {
+  try { const d = JSON.parse(localStorage.getItem("hk_disp") || "null"); if (d) { disp = { ...disp, ...d };
+    $("#bri").value = disp.bri; $("#con").value = disp.con; $("#ghost").checked = disp.ghost; $("#radio").checked = disp.radio; $("#pial").checked = disp.pial !== false;
+    $("#gyri").checked = disp.gyri !== false; $("#latOn").checked = disp.lat !== false; disp.gyri = disp.gyri !== false; disp.lat = disp.lat !== false; } } catch (e) {}
+  layoutLat();
+  let r;
+  try { r = await refreshSubjects(); setSave("Loaded"); } catch (e) { setSave("Backend not reachable", true); return; }
+  resize();
+  if (!subs.length) { $("#welcome").style.display = "flex"; return; }
+  await setSubject(info[r.last] ? r.last : subs[0]); fit();
+})();
+</script>
+</body>
+</html>

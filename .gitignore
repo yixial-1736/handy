@@ -1,0 +1,18 @@
+.venv/
+dist/
+__pycache__/
+.pytest_cache/
+.DS_Store
+*.local.md
+
+# never commit scans, recons or annotations
+hand_knob/
+*.mgz
+*.mgh
+*.nii
+*.nii.gz
+*.dcm
+*.npz
+*.annot
+*.pial
+*.white
